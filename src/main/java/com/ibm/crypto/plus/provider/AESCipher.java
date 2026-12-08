@@ -547,23 +547,26 @@ public final class AESCipher extends CipherSpi implements AESConstants {
         if ((in == null) || (len == 0)) { // this can happen if input is really a padded buffer
             return 0;
         }
-        int idx = Math.addExact(off, len);
-        byte lastByte = in[idx - 1];
-        int padValue = (int) lastByte & 0x0ff;
-        if ((padValue < 0x01) || (padValue > 16)) {
-            return -1;
-        }
+        int blockSize = AES_BLOCK_SIZE;
+        int last = Math.addExact(off, len);
+        int padValue = in[last - 1] & 0x0ff;
+        // check padValue >= 1; negative if fail
+        int invalid = (padValue - 1);
+        // check padValue <= blockSize; negative if fail
+        invalid |= (blockSize - padValue);
 
-        int start = idx - padValue;
-        if (start < off) {
-            return -1;
+        // check the last block for the padding bytes
+        for (int i = last - blockSize; i < last; i++) {
+            // mask = 0 for the first (blockSize - padValue) bytes in the block
+            // otherwise, use 0xffff to preserve the value
+            int mask = (last - padValue - i - 1) >> 8;
+            int valueCheck = ((in[i] & 0x0ff) ^ padValue) & mask;
+            // again, assign negative value if fail
+            invalid |= -valueCheck;
         }
-
-        for (int i = start; i < idx; i++) {
-            if (in[i] != lastByte) {
-                return -1;
-            }
-        }
-        return start;
+        // convert 'invalid' to -1 when 'invalid' is not 0
+        // right shifting by 8 should be sufficient since value range is small
+        invalid >>= 8; // 0 or -1
+        return (invalid | (last - padValue));
     }
 }
